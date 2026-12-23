@@ -1,8 +1,7 @@
 # Kora V3 API Documentation
 
-![License](https://img.shields.io/badge/license-MIT-green.svg)
+![License](https://img.shields.io/badge/license-GPL--2.0-green.svg)
 ![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)
-![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)
 
 Kora is an open source, web based digital repository platform designed for cultural heritage institutions, 
 projects, and scholars interested in cataloging, curating, managing, preserving, sharing, and displaying digital objects 
@@ -42,7 +41,7 @@ infrastructure.
 This enhanced documentation merges the official V3 reference with clarifying details and examples 
 from earlier drafts to support external developers in learning and using the API effectively.
 
-- 📘 Full user documentation: [Kora Documentation](https://msu-dhi-lab.github.io/kora-documentation/)  
+- 📘 Full user documentation: [Kora Documentation](https://github.com/wunderkammer-labs/kora-documentation)  
 - 💻 Official repository: [matrix-msu/kora](https://github.com/matrix-msu/kora)
 
 ---
@@ -53,8 +52,10 @@ from earlier drafts to support external developers in learning and using the API
 - [Base URL](#base-url)
 - [GET Functions](#get-functions)
   - [Get Kora Version](#get-kora-version)
+  - [Get All Projects](#get-all-projects)
   - [Get Project Forms](#get-project-forms)
   - [Get Form Fields](#get-form-fields)
+  - [Get Form Layout](#get-form-layout)
   - [Get Form Record Count](#get-form-record-count)
 - [POST Functions](#post-functions)
   - [Create Form](#create-form)
@@ -97,6 +98,11 @@ from earlier drafts to support external developers in learning and using the API
 - **URI:** `api/version`  
 - **Purpose:** Returns the version number of the Kora installation.
 
+### Get All Projects
+- **Request Type:** GET  
+- **URI:** `api/projects`  
+- **Purpose:** Lists the projects in the installation and their forms.
+
 ### Get Project Forms
 - **Request Type:** GET  
 - **URI:** `api/projects/{project_id}/forms`  
@@ -106,6 +112,11 @@ from earlier drafts to support external developers in learning and using the API
 - **Request Type:** GET  
 - **URI:** `api/projects/{project_id}/forms/{form_id}/fields`  
 - **Purpose:** Lists fields in a given form, including their configurations.
+
+### Get Form Layout
+- **Request Type:** GET  
+- **URI:** `api/projects/{project_id}/forms/{form_id}/layout`  
+- **Purpose:** Returns the layout of a form.
 
 ### Get Form Record Count
 - **Request Type:** GET  
@@ -122,6 +133,8 @@ from earlier drafts to support external developers in learning and using the API
 - **Parameters:**  
   - `bearer_token`: Kora auth token with CREATE permissions  
   - `form`: JSON form data  
+
+> **Known problem:** In the current version of Kora, this call fails with a 500 error ("Unknown error occurred"). The cause is a bug in Kora, not in your request. Create forms in the Kora website instead.
 
 ### Edit Field Options
 - **Request Type:** PUT  
@@ -140,9 +153,10 @@ from earlier drafts to support external developers in learning and using the API
   - `zip_file` (optional): Zip file with associated files  
 
 #### Import Example
+Send one record at a time, as a single JSON object. Do not wrap it in square brackets. Kora rejects a list with the error "The field, 0, does not exist."
+
 ```json
-[
- {
+{
   "Text":"Your text value",
   "Rich Text":"Your <b>rich</b> text value",
   "Integer":"3",
@@ -179,8 +193,13 @@ from earlier drafts to support external developers in learning and using the API
   "reverseAssociations": {
    "Outside Associator": ["1-3-77","1-3-78"]
   }
- }
-]
+}
+```
+
+A successful request returns the new record's ID:
+
+```json
+{"status": true, "message": "record_created", "kid": "1-1-1", "kidConnection": ""}
 ```
 
 ### Update Record
@@ -201,7 +220,7 @@ from earlier drafts to support external developers in learning and using the API
   - `_method`: Must be `"delete"`  
   - `bearer_token`: Kora auth token with DELETE permissions  
   - `form`: Form ID or internal name  
-  - `kids`: Array of record IDs to delete  
+  - `kids`: JSON array of record IDs to delete, for example `["1-1-1"]`  
 
 ---
 
@@ -249,7 +268,26 @@ from earlier drafts to support external developers in learning and using the API
 
 ---
 
+#### Query Types
+
+Each item in `queries` needs a `search` value:
+
+| `search` | Required | Optional |
+|---|---|---|
+| `keyword` | `key_words` (array) | `key_method` (`OR` or `AND`, default `OR`), `key_fields`, `custom_wildcards`, `not` |
+| `advanced` | `adv_fields` (object, see below) | `not` |
+| `kid` | `kids` (array) | `not` |
+| `legacy_kid` | `legacy_kids` (array) | `not` |
+
+---
+
 ## Advanced Search Query Structure
+
+Put each field name and its settings inside `adv_fields`:
+
+```json
+{"search": "advanced", "adv_fields": {"Count": {"left": 1, "right": 5}}}
+```
 
 ### Common Parameters
 - `negative`: (default: false) Invert query results for this field  
@@ -294,7 +332,7 @@ Generates JSON for record searches.
 
 ### Keyword Query Builder
 - `keyString`: Keywords  
-- `method`: AND/OR/EXACT  
+- `method`: AND/OR  
 - `not`: Boolean  
 - `flids`: Fields to search  
 - `customWildCards`: Boolean  
@@ -320,26 +358,21 @@ Combines queries with operators.
 
 ## Error Handling
 
-Typical HTTP errors:  
-- `400`: Bad request  
-- `401`: Unauthorized  
-- `403`: Forbidden  
-- `404`: Not found  
-- `409`: Conflict  
-- `429`: Rate limit  
-- `500`: Server error  
+When something goes wrong, Kora returns HTTP status `500`, whatever the cause. An invalid token, a missing form, and a badly formed request all return `500`. Read the `error` message to find out what happened.
 
-Error response format:
 ```json
 {
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Detail about what went wrong",
-    "fields": {"name":"Must not be empty"},
-    "request_id": "req_12345"
-  }
+  "status": false,
+  "error": "Invalid search token provided for form: 1",
+  "warnings": []
 }
 ```
+
+- `status`: `false` when the request failed  
+- `error`: What went wrong, in plain text  
+- `warnings`: Smaller problems, such as a field that does not exist. These can also appear in successful search results.  
+
+If the address itself is wrong, Kora redirects you to its home page (`302`) instead of returning JSON.
 
 ---
 
@@ -368,7 +401,7 @@ Please make sure to follow coding standards and add/update documentation as need
 
 ## License
 
-Kora is released under the [MIT License](https://opensource.org/licenses/MIT).  
+Kora is released under the GNU General Public License, version 2. See the [license file in the Kora repository](https://github.com/matrix-msu/kora/blob/master/LICENSE).  
 You are free to use, modify, and distribute this software in accordance with the license terms.
 
 ---
