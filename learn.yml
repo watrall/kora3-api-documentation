@@ -1,0 +1,11 @@
+# How this appears on Learn, the Wunderkammer Labs learning library. Change it here, not in Learn.
+title: Kora 3 API reference
+description: Look up how to read, create, update and search Kora projects, forms and records from your own
+  applications. For developers building on a Kora 3 installation.
+topics:
+  - collections
+tools:
+  - Kora
+license:
+  name: MIT
+  path: LICENSE
